@@ -5,6 +5,9 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import android.provider.CallLog.Calls
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -22,7 +25,8 @@ class HistoryActivity : Activity() {
             setBackgroundColor(Ui.FOND)
             setPadding(pad, pad, pad, pad)
         }
-        root.addView(Ui.texte(this, "Historique des appels", 22f))
+        root.addView(Ui.texte(this, "Historique des appels", 22f, Ui.BLEU)
+            .apply { Ui.avecIcone(this, R.drawable.ic_history) })
         val list = ListView(this)
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -48,7 +52,8 @@ class HistoryActivity : Activity() {
             null, null, Calls.DATE + " DESC")?.use {
             while (it.moveToNext() && lines.size < 200) {
                 val number = it.getString(0) ?: continue
-                val name = it.getString(1)?.takeIf { n -> n.isNotBlank() } ?: number
+                val name = it.getString(1)?.takeIf { n -> n.isNotBlank() }
+                    ?: Names.find(this, number) ?: number
                 val type = when (it.getInt(2)) {
                     Calls.INCOMING_TYPE -> "Reçu"
                     Calls.OUTGOING_TYPE -> "Émis"
@@ -62,7 +67,14 @@ class HistoryActivity : Activity() {
                 numbers.add(number)
             }
         }
-        view.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, lines)
+        view.adapter = object : ArrayAdapter<String>(this,
+            android.R.layout.simple_list_item_1, lines) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val v = super.getView(position, convertView, parent) as TextView
+                Ui.avecIcone(v, R.drawable.ic_call, Ui.BLEU)
+                return v
+            }
+        }
         view.setOnItemClickListener { _, _, i, _ ->
             setResult(RESULT_OK, Intent().putExtra("numero", numbers[i]))
             finish()

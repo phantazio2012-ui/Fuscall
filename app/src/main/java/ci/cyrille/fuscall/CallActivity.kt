@@ -71,6 +71,11 @@ class CallActivity : Activity() {
             else { CallManager.clearRoster(); finish() }
         }
 
+        listOf(answer to R.drawable.ic_call, speakerButton to R.drawable.ic_speaker,
+            micButton to R.drawable.ic_mic, skip to R.drawable.ic_skip,
+            merge to R.drawable.ic_merge, recall to R.drawable.ic_refresh,
+            end to R.drawable.ic_call).forEach { (b, icon) -> Ui.avecIcone(b, icon) }
+
         fun row(vararg views: View) = LinearLayout(this).apply {
             views.forEach {
                 addView(it, LinearLayout.LayoutParams(0, -1, 1f).apply {
@@ -114,7 +119,9 @@ class CallActivity : Activity() {
             val p = Ui.dp(this@CallActivity, 14)
             setPadding(p, p, p, p)
         }
-        box.addView(Ui.texte(this, name, 17f), LinearLayout.LayoutParams(0, -2, 1f))
+        val label = Ui.texte(this, name, 17f)
+        Ui.avecIcone(label, R.drawable.ic_person, Ui.BLEU)
+        box.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
         box.addView(Ui.texte(this, status, 14f, color))
         people.addView(box, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = Ui.dp(this@CallActivity, 8)

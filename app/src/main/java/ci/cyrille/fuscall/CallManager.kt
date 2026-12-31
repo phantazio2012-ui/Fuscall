@@ -60,7 +60,11 @@ object CallManager {
         if (c.details.hasProperty(Call.Details.PROPERTY_CONFERENCE))
             return "Conférence (${c.children.size} personnes)"
         val n = c.details.handle?.schemeSpecificPart ?: return "Inconnu"
-        return names[key(n)] ?: n
+        names[key(n)]?.let { return it }
+        service?.let { s -> Names.find(s, n)?.let { return it } }
+        // Nom transmis par l'opérateur, quand il le fournit.
+        val network = c.details.callerDisplayName
+        return if (network.isNullOrBlank()) n else "$network ($n)"
     }
 
     fun key(n: String) = n.filter { it.isDigit() }.takeLast(8)

@@ -16,6 +16,30 @@ object Ui {
     val ROUGE = Color.parseColor("#C62828")
     val ORANGE = Color.parseColor("#B45309")
 
+    val BLEU = Color.parseColor("#1565C0")
+
+    fun icone(c: Context, res: Int, color: Int, taille: Int = 22) =
+        c.getDrawable(res)!!.mutate().apply {
+            setTint(color)
+            setBounds(0, 0, dp(c, taille), dp(c, taille))
+        }
+
+    /** Icône à gauche du texte. */
+    fun avecIcone(v: TextView, res: Int, color: Int = v.currentTextColor) {
+        v.setCompoundDrawables(icone(v.context, res, color), null, null, null)
+        v.compoundDrawablePadding = dp(v.context, 8)
+    }
+
+    /** Petit bouton de menu bleu : icône au-dessus du texte. */
+    fun menu(c: Context, t: String, res: Int, action: () -> Unit) =
+        bouton(c, t, BLEU, action).apply {
+            textSize = 11f
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(c, 2), dp(c, 6), dp(c, 2), dp(c, 4))
+            setCompoundDrawables(null, icone(c, res, Color.WHITE, 18), null, null)
+        }
+
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
 
     fun rond(c: Context, color: Int) = GradientDrawable().apply {
@@ -33,7 +57,7 @@ object Ui {
         text = t
         isAllCaps = false
         textSize = 15f
-        setTextColor(if (color == VERT || color == ROUGE) Color.WHITE else ENCRE)
+        setTextColor(if (color == VERT || color == ROUGE || color == BLEU) Color.WHITE else ENCRE)
         background = rond(c, color)
         stateListAnimator = null
         minHeight = dp(c, 56)

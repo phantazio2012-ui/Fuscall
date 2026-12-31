@@ -40,16 +40,17 @@ class MainActivity : Activity() {
             setPadding(Ui.dp(this@MainActivity, 14), Ui.dp(this@MainActivity, 14),
                 Ui.dp(this@MainActivity, 14), Ui.dp(this@MainActivity, 14))
         }
-        root.addView(Ui.texte(this, "Fuscall", 28f, Ui.VERT))
+        root.addView(Ui.texte(this, "Fuscall", 28f, Ui.BLEU).apply { Ui.avecIcone(this, R.drawable.ic_call) })
+        root.addView(Ui.texte(this, "", 2f))
         root.addView(Ui.texte(this, "1. Cochez les personnes   2. Touchez « Appeler »", 14f, Ui.GRIS))
         val nav = LinearLayout(this)
-        fun tab(text: String, run: () -> Unit) = nav.addView(Ui.bouton(this, text, Ui.BOUTON, run),
+        fun tab(text: String, icon: Int, run: () -> Unit) = nav.addView(Ui.menu(this, text, icon, run),
             LinearLayout.LayoutParams(0, -2, 1f).apply {
                 setMargins(Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 8),
                     Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 4))
             })
-        tab("Historique") { startActivityForResult(Intent(this, HistoryActivity::class.java), 6) }
-        tab("Identifier un numéro") { identify() }
+        tab("Historique", R.drawable.ic_history) { startActivityForResult(Intent(this, HistoryActivity::class.java), 6) }
+        tab("Identifier un numéro", R.drawable.ic_search) { identify() }
         root.addView(nav)
         search = EditText(this).apply {
             hint = "Rechercher un nom ou un numéro"
@@ -69,6 +70,7 @@ class MainActivity : Activity() {
                 val c = shown[position]
                 v.text = "${c.name}\n${c.number}"
                 v.setTextColor(Ui.ENCRE)
+                Ui.avecIcone(v, R.drawable.ic_person, Ui.BLEU)
                 return v
             }
         }
@@ -81,15 +83,16 @@ class MainActivity : Activity() {
             }
         }
         callButton = Ui.bouton(this, "", Ui.VERT) { launchGroup() }
+        Ui.avecIcone(callButton, R.drawable.ic_call)
         val row = LinearLayout(this)
-        fun action(text: String, run: () -> Unit) = row.addView(Ui.bouton(this, text, Ui.BOUTON, run),
+        fun action(text: String, icon: Int, run: () -> Unit) = row.addView(Ui.menu(this, text, icon, run),
             LinearLayout.LayoutParams(0, -1, 1f).apply {
                 setMargins(Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 6),
                     Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 6))
             })
-        action("Mes groupes") { showGroups() }
-        action("Créer groupe") { saveGroup() }
-        action("Message") { writeMessage() }
+        action("Mes groupes", R.drawable.ic_group) { showGroups() }
+        action("Créer groupe", R.drawable.ic_save) { saveGroup() }
+        action("Message", R.drawable.ic_message) { writeMessage() }
         root.addView(row)
         root.addView(search)
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
