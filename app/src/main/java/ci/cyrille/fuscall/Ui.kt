@@ -1,5 +1,6 @@
 package ci.cyrille.fuscall
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -10,16 +11,49 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 object Ui {
-    val FOND = Color.parseColor("#0B1426")
-    val CARTE = Color.parseColor("#15223D")
-    val BOUTON = Color.parseColor("#1E2E52")
-    val ENCRE = Color.parseColor("#F3F6FC")
-    val GRIS = Color.parseColor("#93A1BD")
-    val VERT = Color.parseColor("#17A673")
-    val ROUGE = Color.parseColor("#E5484D")
-    val ORANGE = Color.parseColor("#F5B547")
+    /** Modèles d'affichage proposés à l'utilisateur. */
+    class Modele(val nom: String, val clair: Boolean, val touchesContour: Boolean, vararg c: String) {
+        val couleurs = c.map { Color.parseColor(it) }
+    }
 
-    val BLEU = Color.parseColor("#2F6BFF")
+    //            fond       carte      bouton     texte      gris       accent
+    val MODELES = listOf(
+        Modele("Nuit", false, false, "#0B1426", "#15223D", "#1E2E52", "#F3F6FC", "#93A1BD", "#2F6BFF"),
+        Modele("Royal", false, false, "#0C1166", "#1A2185", "#2933A6", "#FFFFFF", "#AEB6EA", "#10A9C9"),
+        Modele("Graphite", false, true, "#1F2023", "#2B2D31", "#3A3D43", "#F5F5F6", "#A2A6AD", "#1C93CC"),
+        Modele("Clair", true, false, "#F4F8FB", "#FFFFFF", "#E2EDF7", "#17202B", "#5F6B7A", "#1185C4"))
+
+    var FOND = 0
+    var CARTE = 0
+    var BOUTON = 0
+    var ENCRE = 0
+    var GRIS = 0
+    var BLEU = 0
+    var contour = false
+    val VERT = Color.parseColor("#149464")
+    val ROUGE = Color.parseColor("#D93A40")
+    var ORANGE = 0
+
+    private fun prefs(c: Context) = c.getSharedPreferences("apparence", Context.MODE_PRIVATE)
+
+    fun choisi(c: Context) = prefs(c).getInt("modele", 0).coerceIn(0, MODELES.size - 1)
+
+    fun choisir(c: Context, i: Int) = prefs(c).edit().putInt("modele", i).apply()
+
+    /** À appeler avant super.onCreate dans chaque écran. */
+    fun appliquer(a: Activity) {
+        val m = MODELES[choisi(a)]
+        FOND = m.couleurs[0]; CARTE = m.couleurs[1]; BOUTON = m.couleurs[2]
+        ENCRE = m.couleurs[3]; GRIS = m.couleurs[4]; BLEU = m.couleurs[5]
+        contour = m.touchesContour
+        ORANGE = Color.parseColor(if (m.clair) "#9A5B00" else "#F5B547")
+        a.setTheme(if (m.clair) R.style.FuscallClair else R.style.Fuscall)
+        a.window.statusBarColor = FOND
+        a.window.navigationBarColor = FOND
+    }
+
+    /** Texte lisible sur un fond donné. */
+    fun sur(color: Int) = if (color == BOUTON || color == CARTE) ENCRE else Color.WHITE
 
     fun icone(c: Context, res: Int, color: Int, taille: Int = 22) =
         c.getDrawable(res)!!.mutate().apply {
@@ -40,7 +74,7 @@ object Ui {
             minHeight = 0
             minimumHeight = 0
             setPadding(dp(c, 2), dp(c, 6), dp(c, 2), dp(c, 4))
-            setCompoundDrawables(null, icone(c, res, Color.WHITE, 18), null, null)
+            setCompoundDrawables(null, icone(c, res, sur(BLEU), 18), null, null)
         }
 
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
@@ -60,7 +94,7 @@ object Ui {
         text = t
         isAllCaps = false
         textSize = 15f
-        setTextColor(Color.WHITE)
+        setTextColor(sur(color))
         background = rond(c, color)
         stateListAnimator = null
         minHeight = dp(c, 56)
@@ -80,7 +114,7 @@ object Ui {
             gravity = Gravity.CENTER_HORIZONTAL
             addView(ImageButton(c).apply {
                 background = cercle(color)
-                setImageDrawable(icone(c, res, Color.WHITE, 26))
+                setImageDrawable(icone(c, res, sur(color), 26))
                 contentDescription = legende
                 setOnClickListener { action() }
             }, LinearLayout.LayoutParams(dp(c, 64), dp(c, 64)))
@@ -97,7 +131,7 @@ object Ui {
     }
 
     fun avatar(c: Context, name: String, taille: Int) =
-        texte(c, initiales(name), taille / 2.8f, Color.WHITE).apply {
+        texte(c, initiales(name), taille / 2.8f).apply {
             gravity = Gravity.CENTER
             background = cercle(BOUTON).apply { setStroke(dp(c, 3), BLEU) }
             layoutParams = LinearLayout.LayoutParams(dp(c, taille), dp(c, taille))
@@ -111,12 +145,14 @@ object Ui {
             ligne.forEach { k ->
                 row.addView(texte(c, k.toString(), 26f).apply {
                     gravity = Gravity.CENTER
-                    background = rond(c, BOUTON)
+                    background = if (contour) cercle(Color.TRANSPARENT)
+                        .apply { setStroke(dp(c, 1), GRIS) } else rond(c, BOUTON)
                     isClickable = true
                     setOnClickListener { touche(k) }
                     if (k == '0') setOnLongClickListener { touche('+'); true }
-                }, LinearLayout.LayoutParams(dp(c, 84), dp(c, 58)).apply {
-                    setMargins(dp(c, 7), dp(c, 5), dp(c, 7), dp(c, 5))
+                }, LinearLayout.LayoutParams(dp(c, if (contour) 58 else 84), dp(c, 58)).apply {
+                    val h = dp(c, if (contour) 20 else 7)
+                    setMargins(h, dp(c, 5), h, dp(c, 5))
                 })
             }
             addView(row)

@@ -18,6 +18,7 @@ import android.widget.ListView
 /** Journal des appels du téléphone ; toucher une ligne permet de rappeler. */
 class HistoryActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.appliquer(this)
         super.onCreate(savedInstanceState)
         val pad = Ui.dp(this, 14)
         val root = LinearLayout(this).apply {

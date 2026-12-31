@@ -6,5 +6,12 @@
         <item name="android:navigationBarColor">#0B1426</item>
         <item name="android:colorAccent">#2F6BFF</item>
     </style>
+    <style name="FuscallClair" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorBackground">#F4F8FB</item>
+        <item name="android:windowBackground">@color/fond_clair</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#1185C4</item>
+    </style>
+    <color name="fond_clair">#F4F8FB</color>
     <color name="fond">#0B1426</color>
 </resources>

@@ -20,6 +20,7 @@ class MessagesActivity : Activity() {
     private lateinit var list: ListView
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.appliquer(this)
         super.onCreate(savedInstanceState)
         val pad = Ui.dp(this, 14)
         val root = LinearLayout(this).apply {

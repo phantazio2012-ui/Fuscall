@@ -8,6 +8,8 @@ import android.provider.ContactsContract.PhoneLookup
 object Names {
     private val cache = mutableMapOf<String, String>()
 
+    fun clear() = cache.clear()
+
     fun find(c: Context, number: String): String? {
         val key = CallManager.key(number)
         cache[key]?.let { return it }

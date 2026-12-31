@@ -32,6 +32,7 @@ class CallActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.appliquer(this)
         super.onCreate(savedInstanceState)
         val p = Ui.dp(this, 16)
         val root = LinearLayout(this).apply {
