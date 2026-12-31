@@ -2,7 +2,6 @@ package ci.cyrille.fuscall
 
 import android.app.Activity
 import android.app.NotificationManager
-import android.graphics.Color
 import android.os.Bundle
 import android.telecom.Call
 import android.telecom.CallAudioState
@@ -36,7 +35,7 @@ class CallActivity : Activity() {
             setPadding(d(16), d(24), d(16), d(16))
         }
         title = Ui.texte(this, "", 24f).apply { gravity = Gravity.CENTER }
-        subtitle = Ui.texte(this, "", 16f, Ui.PALE).apply {
+        subtitle = Ui.texte(this, "", 16f, Ui.GRIS).apply {
             gravity = Gravity.CENTER
             setPadding(0, d(4), 0, d(16))
         }
@@ -46,12 +45,12 @@ class CallActivity : Activity() {
         root.addView(ScrollView(this).apply { addView(people) },
             LinearLayout.LayoutParams(-1, 0, 1f))
 
-        answer = Ui.bouton(this, "📞  Répondre", Ui.VERT) {
+        answer = Ui.bouton(this, "Répondre", Ui.VERT) {
             CallManager.topCalls().firstOrNull { CallManager.state(it) == Call.STATE_RINGING }
                 ?.answer(0)
             getSystemService(NotificationManager::class.java).cancel(1)
         }
-        speakerButton = Ui.bouton(this, "🔈  Haut-parleur") {
+        speakerButton = Ui.bouton(this, "Haut-parleur") {
             speaker = !speaker
             @Suppress("DEPRECATION")
             CallManager.service?.setAudioRoute(
@@ -59,14 +58,14 @@ class CallActivity : Activity() {
                 else CallAudioState.ROUTE_WIRED_OR_EARPIECE)
             refresh()
         }
-        micButton = Ui.bouton(this, "🎤  Couper mon micro") {
+        micButton = Ui.bouton(this, "Couper mon micro") {
             muted = !muted
             CallManager.service?.setMuted(muted)
             refresh()
         }
-        skip = Ui.bouton(this, "⏭  Passer au suivant") { CallManager.skip() }
-        merge = Ui.bouton(this, "🔗  Réunir les appels") { CallManager.merge() }
-        recall = Ui.bouton(this, "🔁  Rappeler les absents") { CallManager.recallMissed() }
+        skip = Ui.bouton(this, "Passer au suivant") { CallManager.skip() }
+        merge = Ui.bouton(this, "Réunir les appels") { CallManager.merge() }
+        recall = Ui.bouton(this, "Rappeler les absents") { CallManager.recallMissed() }
         end = Ui.bouton(this, "", Ui.ROUGE) {
             if (CallManager.busy) CallManager.hangUpAll()
             else { CallManager.clearRoster(); finish() }
@@ -131,18 +130,18 @@ class CallActivity : Activity() {
         if (roster.isEmpty()) {
             top.forEach {
                 val ringing = CallManager.state(it) == Call.STATE_RINGING
-                card(CallManager.label(it), if (ringing) "Vous appelle" else "En ligne", Ui.JAUNE)
+                card(CallManager.label(it), if (ringing) "Vous appelle" else "En ligne", Ui.ORANGE)
             }
             title.text = "Appel"
             subtitle.text = ""
         } else {
             roster.forEach {
                 val (label, color) = when (CallManager.statusOf(it)) {
-                    Status.WAITING -> "⏳ En attente" to Ui.PALE
-                    Status.CALLING -> "📞 Appel en cours…" to Ui.JAUNE
-                    Status.ONLINE -> "✅ En ligne" to Color.parseColor("#8CF2A6")
-                    Status.MISSED -> "❌ Pas de réponse" to Color.parseColor("#FFB4AB")
-                    Status.LEFT -> "👋 A raccroché" to Ui.PALE
+                    Status.WAITING -> "En attente" to Ui.GRIS
+                    Status.CALLING -> "Appel en cours…" to Ui.ORANGE
+                    Status.ONLINE -> "En ligne" to Ui.VERT
+                    Status.MISSED -> "Pas de réponse" to Ui.ROUGE
+                    Status.LEFT -> "A raccroché" to Ui.GRIS
                 }
                 card(CallManager.names[CallManager.key(it)] ?: it, label, color)
             }
@@ -162,8 +161,8 @@ class CallActivity : Activity() {
         merge.isEnabled = top.size >= 2
         merge.alpha = if (merge.isEnabled) 1f else 0.4f
         show(recall, CallManager.missed.isNotEmpty())
-        speakerButton.text = if (speaker) "🔊  Haut-parleur activé" else "🔈  Haut-parleur"
-        micButton.text = if (muted) "🔇  Réactiver mon micro" else "🎤  Couper mon micro"
-        end.text = if (busy) "📵  Raccrocher tout" else "Fermer"
+        speakerButton.text = if (speaker) "Haut-parleur activé" else "Haut-parleur"
+        micButton.text = if (muted) "Réactiver mon micro" else "Couper mon micro"
+        end.text = if (busy) "Raccrocher tout" else "Fermer"
     }
 }

@@ -7,13 +7,14 @@ import android.widget.Button
 import android.widget.TextView
 
 object Ui {
-    val FOND = Color.parseColor("#0D47A1")
-    val CARTE = Color.parseColor("#1558B8")
-    val BOUTON = Color.parseColor("#2A6FD6")
-    val VERT = Color.parseColor("#2E9E4F")
-    val ROUGE = Color.parseColor("#D32F2F")
-    val JAUNE = Color.parseColor("#FFCA28")
-    val PALE = Color.parseColor("#BBD3F5")
+    val FOND = Color.parseColor("#F6F7F8")
+    val CARTE = Color.WHITE
+    val BOUTON = Color.parseColor("#E8EAED")
+    val ENCRE = Color.parseColor("#111827")
+    val GRIS = Color.parseColor("#5F6672")
+    val VERT = Color.parseColor("#0F7B55")
+    val ROUGE = Color.parseColor("#C62828")
+    val ORANGE = Color.parseColor("#B45309")
 
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
 
@@ -22,7 +23,7 @@ object Ui {
         cornerRadius = dp(c, 14).toFloat()
     }
 
-    fun texte(c: Context, t: String, size: Float, color: Int = Color.WHITE) = TextView(c).apply {
+    fun texte(c: Context, t: String, size: Float, color: Int = ENCRE) = TextView(c).apply {
         text = t
         textSize = size
         setTextColor(color)
@@ -32,7 +33,7 @@ object Ui {
         text = t
         isAllCaps = false
         textSize = 15f
-        setTextColor(Color.WHITE)
+        setTextColor(if (color == VERT || color == ROUGE) Color.WHITE else ENCRE)
         background = rond(c, color)
         stateListAnimator = null
         minHeight = dp(c, 56)

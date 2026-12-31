@@ -3,13 +3,13 @@ package ci.cyrille.fuscall
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.text.InputType
 import android.net.Uri
 import android.telephony.SmsManager
 import org.json.JSONArray
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -40,12 +40,21 @@ class MainActivity : Activity() {
             setPadding(Ui.dp(this@MainActivity, 14), Ui.dp(this@MainActivity, 14),
                 Ui.dp(this@MainActivity, 14), Ui.dp(this@MainActivity, 14))
         }
-        root.addView(Ui.texte(this, "Fuscall", 28f, Ui.JAUNE))
-        root.addView(Ui.texte(this, "1. Cochez les personnes   2. Touchez « Appeler »", 14f, Ui.PALE))
+        root.addView(Ui.texte(this, "Fuscall", 28f, Ui.VERT))
+        root.addView(Ui.texte(this, "1. Cochez les personnes   2. Touchez « Appeler »", 14f, Ui.GRIS))
+        val nav = LinearLayout(this)
+        fun tab(text: String, run: () -> Unit) = nav.addView(Ui.bouton(this, text, Ui.BOUTON, run),
+            LinearLayout.LayoutParams(0, -2, 1f).apply {
+                setMargins(Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 8),
+                    Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 4))
+            })
+        tab("Historique") { startActivityForResult(Intent(this, HistoryActivity::class.java), 6) }
+        tab("Identifier un numéro") { identify() }
+        root.addView(nav)
         search = EditText(this).apply {
-            hint = "🔍  Rechercher un nom ou un numéro"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Ui.PALE)
+            hint = "Rechercher un nom ou un numéro"
+            setTextColor(Ui.ENCRE)
+            setHintTextColor(Ui.GRIS)
             setSingleLine()
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -59,7 +68,7 @@ class MainActivity : Activity() {
                 val v = super.getView(position, convertView, parent) as CheckedTextView
                 val c = shown[position]
                 v.text = "${c.name}\n${c.number}"
-                v.setTextColor(Color.WHITE)
+                v.setTextColor(Ui.ENCRE)
                 return v
             }
         }
@@ -78,9 +87,9 @@ class MainActivity : Activity() {
                 setMargins(Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 6),
                     Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 6))
             })
-        action("👥 Mes groupes") { showGroups() }
-        action("💾 Créer groupe") { saveGroup() }
-        action("✉️ Message") { writeMessage() }
+        action("Mes groupes") { showGroups() }
+        action("Créer groupe") { saveGroup() }
+        action("Message") { writeMessage() }
         root.addView(row)
         root.addView(search)
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -232,6 +241,11 @@ class MainActivity : Activity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 6) {
+            val n = data?.getStringExtra("numero") ?: return
+            historyNumber(n)
+            return
+        }
         val uri = data?.data
         if (requestCode != 3 || resultCode != RESULT_OK || uri == null) return
         val send = Intent(Intent.ACTION_SEND).setType("image/*")
@@ -241,6 +255,60 @@ class MainActivity : Activity() {
             .putExtra("address", selected.joinToString(";") { it.number })
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         startActivity(Intent.createChooser(send, "Envoyer l'image avec"))
+    }
+
+    // ---------- Historique et identification ----------
+
+    private fun nameOf(number: String) =
+        all.firstOrNull { CallManager.key(it.number) == CallManager.key(number) }?.name
+
+    private fun historyNumber(n: String) {
+        val contact = Contact(nameOf(n) ?: n, n)
+        AlertDialog.Builder(this).setTitle(contact.name)
+            .setPositiveButton("Appeler") { _, _ ->
+                selected.clear()
+                selected.add(contact)
+                filter()
+                updateButton()
+                launchGroup()
+            }
+            .setNeutralButton("Identifier") { _, _ -> showIdentity(n) }
+            .setNegativeButton("Fermer", null).show()
+    }
+
+    private fun identify() {
+        val input = EditText(this).apply {
+            hint = "Numéro à identifier"
+            inputType = InputType.TYPE_CLASS_PHONE
+        }
+        AlertDialog.Builder(this).setTitle("Identifier un numéro").setView(input)
+            .setPositiveButton("Chercher") { _, _ ->
+                val n = input.text.toString().filter { it.isDigit() || it == '+' }
+                if (n.length < 8) toast("Numéro trop court") else showIdentity(n)
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    private fun showIdentity(n: String) {
+        val name = nameOf(n)
+        val message = if (name != null) "$n\nEnregistré sous : $name"
+            else "$n\nAbsent de vos contacts et de la carte SIM. WhatsApp peut afficher " +
+                "le nom que la personne a choisi."
+        val digits = n.filter { it.isDigit() }
+        // Numéros ivoiriens à 10 chiffres : ajout de l'indicatif 225.
+        val international = when {
+            n.startsWith("+") -> digits
+            digits.startsWith("00") -> digits.drop(2)
+            digits.length == 10 -> "225$digits"
+            else -> digits
+        }
+        fun open(url: String) = startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        AlertDialog.Builder(this).setTitle(name ?: "Numéro inconnu").setMessage(message)
+            .setPositiveButton("Voir sur WhatsApp") { _, _ -> open("https://wa.me/$international") }
+            .setNeutralButton("Chercher sur le web") { _, _ ->
+                open("https://www.google.com/search?q=%2B$international")
+            }
+            .setNegativeButton("Fermer", null).show()
     }
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_LONG).show()
@@ -258,7 +326,7 @@ class MainActivity : Activity() {
 
     private fun updateButton() {
         callButton.text = if (selected.isEmpty()) "Cochez des contacts"
-            else "📞  Appeler ${selected.size} personne(s)"
+            else "Appeler ${selected.size} personne(s)"
         callButton.isEnabled = selected.isNotEmpty()
         callButton.alpha = if (selected.isEmpty()) 0.5f else 1f
     }

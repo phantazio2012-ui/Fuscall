@@ -1,8 +1,9 @@
 <resources>
-    <style name="Bleu" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:colorBackground">#0D47A1</item>
-        <item name="android:statusBarColor">#08306B</item>
-        <item name="android:colorAccent">#FFCA28</item>
+    <style name="Fuscall" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorBackground">#F6F7F8</item>
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">#F6F7F8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#0F7B55</item>
     </style>
 </resources>
