@@ -3,20 +3,23 @@ package ci.cyrille.fuscall
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.widget.Button
+import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.TextView
 
 object Ui {
-    val FOND = Color.parseColor("#F6F7F8")
-    val CARTE = Color.WHITE
-    val BOUTON = Color.parseColor("#E8EAED")
-    val ENCRE = Color.parseColor("#111827")
-    val GRIS = Color.parseColor("#5F6672")
-    val VERT = Color.parseColor("#0F7B55")
-    val ROUGE = Color.parseColor("#C62828")
-    val ORANGE = Color.parseColor("#B45309")
+    val FOND = Color.parseColor("#0B1426")
+    val CARTE = Color.parseColor("#15223D")
+    val BOUTON = Color.parseColor("#1E2E52")
+    val ENCRE = Color.parseColor("#F3F6FC")
+    val GRIS = Color.parseColor("#93A1BD")
+    val VERT = Color.parseColor("#17A673")
+    val ROUGE = Color.parseColor("#E5484D")
+    val ORANGE = Color.parseColor("#F5B547")
 
-    val BLEU = Color.parseColor("#1565C0")
+    val BLEU = Color.parseColor("#2F6BFF")
 
     fun icone(c: Context, res: Int, color: Int, taille: Int = 22) =
         c.getDrawable(res)!!.mutate().apply {
@@ -57,11 +60,66 @@ object Ui {
         text = t
         isAllCaps = false
         textSize = 15f
-        setTextColor(if (color == VERT || color == ROUGE || color == BLEU) Color.WHITE else ENCRE)
+        setTextColor(Color.WHITE)
         background = rond(c, color)
         stateListAnimator = null
         minHeight = dp(c, 56)
         setPadding(dp(c, 6), dp(c, 8), dp(c, 6), dp(c, 8))
         setOnClickListener { action() }
+    }
+
+    fun cercle(color: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(color)
+    }
+
+    /** Bouton rond avec une icône et une légende dessous. */
+    fun rondAction(c: Context, legende: String, res: Int, color: Int, action: () -> Unit) =
+        LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(ImageButton(c).apply {
+                background = cercle(color)
+                setImageDrawable(icone(c, res, Color.WHITE, 26))
+                contentDescription = legende
+                setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(dp(c, 64), dp(c, 64)))
+            addView(texte(c, legende, 12f, GRIS).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(c, 6), 0, 0)
+            })
+        }
+
+    fun initiales(name: String): String {
+        val letters = name.split(" ").filter { it.firstOrNull()?.isLetter() == true }
+            .take(2).joinToString("") { it.take(1).uppercase() }
+        return letters.ifEmpty { "#" }
+    }
+
+    fun avatar(c: Context, name: String, taille: Int) =
+        texte(c, initiales(name), taille / 2.8f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            background = cercle(BOUTON).apply { setStroke(dp(c, 3), BLEU) }
+            layoutParams = LinearLayout.LayoutParams(dp(c, taille), dp(c, taille))
+        }
+
+    /** Clavier 3 x 4 ; un appui long sur 0 écrit « + ». */
+    fun clavier(c: Context, touche: (Char) -> Unit) = LinearLayout(c).apply {
+        orientation = LinearLayout.VERTICAL
+        listOf("123", "456", "789", "*0#").forEach { ligne ->
+            val row = LinearLayout(c).apply { gravity = Gravity.CENTER }
+            ligne.forEach { k ->
+                row.addView(texte(c, k.toString(), 26f).apply {
+                    gravity = Gravity.CENTER
+                    background = rond(c, BOUTON)
+                    isClickable = true
+                    setOnClickListener { touche(k) }
+                    if (k == '0') setOnLongClickListener { touche('+'); true }
+                }, LinearLayout.LayoutParams(dp(c, 84), dp(c, 58)).apply {
+                    setMargins(dp(c, 7), dp(c, 5), dp(c, 7), dp(c, 5))
+                })
+            }
+            addView(row)
+        }
     }
 }

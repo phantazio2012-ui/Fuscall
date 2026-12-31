@@ -16,6 +16,7 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.telecom.TelecomManager
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
@@ -31,6 +32,11 @@ class MainActivity : Activity() {
     private lateinit var search: EditText
     private lateinit var adapter: ArrayAdapter<Contact>
     private var pendingText = ""
+    private var typed = ""
+    private lateinit var number: TextView
+    private lateinit var nameHint: TextView
+    private lateinit var contactsPage: LinearLayout
+    private lateinit var keypadPage: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,18 +49,6 @@ class MainActivity : Activity() {
         root.addView(Ui.texte(this, "Fuscall", 28f, Ui.BLEU).apply { Ui.avecIcone(this, R.drawable.ic_call) })
         root.addView(Ui.texte(this, "", 2f))
         root.addView(Ui.texte(this, "1. Cochez les personnes   2. Touchez « Appeler »", 14f, Ui.GRIS))
-        val nav = LinearLayout(this)
-        fun tab(text: String, icon: Int, run: () -> Unit) = nav.addView(Ui.menu(this, text, icon, run),
-            LinearLayout.LayoutParams(0, -2, 1f).apply {
-                setMargins(Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 8),
-                    Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 4))
-            })
-        tab("Historique", R.drawable.ic_history) { startActivityForResult(Intent(this, HistoryActivity::class.java), 6) }
-        tab("Messages", R.drawable.ic_message) {
-            startActivityForResult(Intent(this, MessagesActivity::class.java), 7)
-        }
-        tab("Identifier un numéro", R.drawable.ic_search) { identify() }
-        root.addView(nav)
         search = EditText(this).apply {
             hint = "Rechercher un nom ou un numéro"
             setTextColor(Ui.ENCRE)
@@ -97,16 +91,23 @@ class MainActivity : Activity() {
         action("Créer groupe", R.drawable.ic_save) { saveGroup() }
         action("Écrire", R.drawable.ic_message) { writeMessage() }
         root.addView(row)
-        root.addView(search)
-        root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(callButton)
+        contactsPage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        keypadPage = buildKeypad()
+        keypadPage.visibility = View.GONE
+        contactsPage.addView(search)
+        contactsPage.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        contactsPage.addView(callButton)
         setContentView(root)
+        root.addView(contactsPage, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(keypadPage, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(buildNav())
         updateButton()
 
         // Numéro reçu d'une autre application (rôle d'application Téléphone)
         intent?.data?.schemeSpecificPart?.let { n ->
-            selected.add(Contact(n, n))
-            updateButton()
+            showPage(true)
+            typed = n
+            number.text = n
         }
 
         val perms = mutableListOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
@@ -126,6 +127,70 @@ class MainActivity : Activity() {
             PackageManager.PERMISSION_GRANTED) loadContacts()
         else Toast.makeText(this, "Accès au répertoire refusé", Toast.LENGTH_LONG).show()
         askDefaultDialer()
+    }
+
+    // ---------- Clavier et menu du bas ----------
+
+    private fun buildKeypad() = LinearLayout(this).apply {
+        val c = this@MainActivity
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+        number = Ui.texte(c, "", 32f).apply {
+            gravity = Gravity.CENTER
+            setSingleLine()
+        }
+        nameHint = Ui.texte(c, "", 15f, Ui.GRIS).apply { gravity = Gravity.CENTER }
+        addView(number, LinearLayout.LayoutParams(-1, -2))
+        addView(nameHint, LinearLayout.LayoutParams(-1, -2))
+        addView(Ui.clavier(c) { k -> type(typed + k) })
+        val row = LinearLayout(c).apply { gravity = Gravity.TOP }
+        listOf(
+            Ui.rondAction(c, "Identifier", R.drawable.ic_search, Ui.BOUTON) {
+                if (typed.length < 8) identify() else showIdentity(typed)
+            },
+            Ui.rondAction(c, "Appeler", R.drawable.ic_call, Ui.VERT) { callTyped() },
+            Ui.rondAction(c, "Effacer", R.drawable.ic_back, Ui.BOUTON) { type(typed.dropLast(1)) }
+        ).forEach { row.addView(it, LinearLayout.LayoutParams(Ui.dp(c, 98), -2)) }
+        addView(row, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dp(c, 8) })
+    }
+
+    private fun type(value: String) {
+        typed = value
+        number.text = value
+        nameHint.text = if (value.length >= 8) nameOf(value) ?: "" else ""
+    }
+
+    private fun callTyped() {
+        if (typed.isEmpty()) return toast("Composez un numéro")
+        selected.clear()
+        selected.add(Contact(nameOf(typed) ?: typed, typed))
+        filter()
+        updateButton()
+        launchGroup()
+    }
+
+    private fun showPage(keypad: Boolean) {
+        keypadPage.visibility = if (keypad) View.VISIBLE else View.GONE
+        contactsPage.visibility = if (keypad) View.GONE else View.VISIBLE
+    }
+
+    private fun buildNav() = LinearLayout(this).apply {
+        fun item(text: String, icon: Int, run: () -> Unit) = addView(
+            Ui.menu(this@MainActivity, text, icon, run).apply {
+                background = Ui.rond(this@MainActivity, Ui.CARTE)
+            },
+            LinearLayout.LayoutParams(0, -2, 1f).apply {
+                setMargins(Ui.dp(this@MainActivity, 2), Ui.dp(this@MainActivity, 6),
+                    Ui.dp(this@MainActivity, 2), 0)
+            })
+        item("Contacts", R.drawable.ic_person) { showPage(false) }
+        item("Appels", R.drawable.ic_history) {
+            startActivityForResult(Intent(this@MainActivity, HistoryActivity::class.java), 6)
+        }
+        item("Clavier", R.drawable.ic_keypad) { showPage(true) }
+        item("Messages", R.drawable.ic_message) {
+            startActivityForResult(Intent(this@MainActivity, MessagesActivity::class.java), 7)
+        }
     }
 
     private fun isDefaultDialer() =

@@ -1,9 +1,10 @@
 <resources>
-    <style name="Fuscall" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorBackground">#F6F7F8</item>
-        <item name="android:windowBackground">@android:color/white</item>
-        <item name="android:statusBarColor">#F6F7F8</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:colorAccent">#0F7B55</item>
+    <style name="Fuscall" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorBackground">#0B1426</item>
+        <item name="android:windowBackground">@color/fond</item>
+        <item name="android:statusBarColor">#0B1426</item>
+        <item name="android:navigationBarColor">#0B1426</item>
+        <item name="android:colorAccent">#2F6BFF</item>
     </style>
+    <color name="fond">#0B1426</color>
 </resources>
