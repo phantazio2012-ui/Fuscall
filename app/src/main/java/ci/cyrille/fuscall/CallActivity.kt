@@ -139,7 +139,7 @@ class CallActivity : Activity() {
             roster.forEach {
                 val (label, color) = when (CallManager.statusOf(it)) {
                     Status.WAITING -> "⏳ En attente" to Ui.PALE
-                    Status.CALLING -> "📞 Ça sonne…" to Ui.JAUNE
+                    Status.CALLING -> "📞 Appel en cours…" to Ui.JAUNE
                     Status.ONLINE -> "✅ En ligne" to Color.parseColor("#8CF2A6")
                     Status.MISSED -> "❌ Pas de réponse" to Color.parseColor("#FFB4AB")
                     Status.LEFT -> "👋 A raccroché" to Ui.PALE
@@ -152,6 +152,11 @@ class CallActivity : Activity() {
         }
         show(answer, top.any { CallManager.state(it) == Call.STATE_RINGING })
         show(controls, busy)
+        // D'abord les appels : les réglages n'apparaissent qu'une fois quelqu'un en ligne.
+        val connected = top.any { CallManager.state(it) == Call.STATE_ACTIVE ||
+            CallManager.state(it) == Call.STATE_HOLDING }
+        show(speakerButton.parent as View, connected)
+        merge.visibility = if (connected) View.VISIBLE else View.GONE
         skip.isEnabled = CallManager.dialing
         skip.alpha = if (skip.isEnabled) 1f else 0.4f
         merge.isEnabled = top.size >= 2
