@@ -50,6 +50,9 @@ class MainActivity : Activity() {
                     Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 4))
             })
         tab("Historique", R.drawable.ic_history) { startActivityForResult(Intent(this, HistoryActivity::class.java), 6) }
+        tab("Messages", R.drawable.ic_message) {
+            startActivityForResult(Intent(this, MessagesActivity::class.java), 7)
+        }
         tab("Identifier un numéro", R.drawable.ic_search) { identify() }
         root.addView(nav)
         search = EditText(this).apply {
@@ -92,7 +95,7 @@ class MainActivity : Activity() {
             })
         action("Mes groupes", R.drawable.ic_group) { showGroups() }
         action("Créer groupe", R.drawable.ic_save) { saveGroup() }
-        action("Message", R.drawable.ic_message) { writeMessage() }
+        action("Écrire", R.drawable.ic_message) { writeMessage() }
         root.addView(row)
         root.addView(search)
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -249,6 +252,11 @@ class MainActivity : Activity() {
             historyNumber(n)
             return
         }
+        if (requestCode == 7) {
+            val n = data?.getStringExtra("numero") ?: return
+            showMessage(n, data.getStringExtra("texte") ?: "")
+            return
+        }
         val uri = data?.data
         if (requestCode != 3 || resultCode != RESULT_OK || uri == null) return
         val send = Intent(Intent.ACTION_SEND).setType("image/*")
@@ -276,6 +284,20 @@ class MainActivity : Activity() {
                 launchGroup()
             }
             .setNeutralButton("Identifier") { _, _ -> showIdentity(n) }
+            .setNegativeButton("Fermer", null).show()
+    }
+
+    private fun showMessage(n: String, body: String) {
+        val contact = Contact(nameOf(n) ?: n, n)
+        fun choose() {
+            selected.clear()
+            selected.add(contact)
+            filter()
+            updateButton()
+        }
+        AlertDialog.Builder(this).setTitle(contact.name).setMessage(body)
+            .setPositiveButton("Répondre") { _, _ -> choose(); writeMessage() }
+            .setNeutralButton("Appeler") { _, _ -> choose(); launchGroup() }
             .setNegativeButton("Fermer", null).show()
     }
 
