@@ -1,0 +1,260 @@
+package ci.cyrille.fuscall
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.net.Uri
+import android.telephony.SmsManager
+import org.json.JSONArray
+import android.app.role.RoleManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.telecom.TelecomManager
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
+import android.view.ViewGroup
+import android.widget.*
+
+data class Contact(val name: String, val number: String)
+
+class MainActivity : Activity() {
+    private val all = mutableListOf<Contact>()
+    private val shown = mutableListOf<Contact>()
+    private val selected = LinkedHashSet<Contact>()
+    private lateinit var list: ListView
+    private lateinit var callButton: Button
+    private lateinit var search: EditText
+    private lateinit var adapter: ArrayAdapter<Contact>
+    private var pendingText = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0D47A1"))
+            setPadding(24, 24, 24, 24)
+        }
+        search = EditText(this).apply {
+            hint = "Rechercher un nom ou un numéro"
+            setSingleLine()
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) = filter()
+            })
+        }
+        adapter = object : ArrayAdapter<Contact>(this,
+            android.R.layout.simple_list_item_multiple_choice, shown) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val v = super.getView(position, convertView, parent) as CheckedTextView
+                val c = shown[position]
+                v.text = "${c.name}\n${c.number}"
+                v.setTextColor(Color.WHITE)
+                return v
+            }
+        }
+        list = ListView(this).apply {
+            choiceMode = ListView.CHOICE_MODE_MULTIPLE
+            adapter = this@MainActivity.adapter
+            setOnItemClickListener { _, _, i, _ ->
+                if (isItemChecked(i)) selected.add(shown[i]) else selected.remove(shown[i])
+                updateButton()
+            }
+        }
+        callButton = Button(this).apply { setOnClickListener { launchGroup() } }
+        val row = LinearLayout(this)
+        fun action(text: String, run: () -> Unit) = row.addView(Button(this).apply {
+            this.text = text
+            setOnClickListener { run() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        action("Groupes") { showGroups() }
+        action("Enregistrer") { saveGroup() }
+        action("Message") { writeMessage() }
+        root.addView(row)
+        root.addView(search)
+        root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(callButton)
+        setContentView(root)
+        updateButton()
+
+        // Numéro reçu d'une autre application (rôle d'application Téléphone)
+        intent?.data?.schemeSpecificPart?.let { n ->
+            selected.add(Contact(n, n))
+            updateButton()
+        }
+
+        val perms = mutableListOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+        if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        requestPermissions(perms.toTypedArray(), 1)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, p: Array<String>, r: IntArray) {
+        if (code != 1) return
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED) loadContacts()
+        else Toast.makeText(this, "Accès au répertoire refusé", Toast.LENGTH_LONG).show()
+        askDefaultDialer()
+    }
+
+    private fun isDefaultDialer() =
+        getSystemService(TelecomManager::class.java).defaultDialerPackage == packageName
+
+    private fun askDefaultDialer() {
+        if (isDefaultDialer()) return
+        val i = if (Build.VERSION.SDK_INT >= 29)
+            getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_DIALER)
+        else Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER)
+            .putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, packageName)
+        startActivityForResult(i, 2)
+    }
+
+    private fun loadContacts() {
+        all.clear()
+        val seen = HashSet<String>()
+        contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER),
+            null, null, Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC")?.use {
+            while (it.moveToNext()) {
+                val name = it.getString(0) ?: continue
+                val number = it.getString(1) ?: continue
+                if (seen.add(CallManager.key(number))) all.add(Contact(name, number))
+            }
+        }
+        loadSim(seen)
+        all.sortBy { it.name.lowercase() }
+        filter()
+    }
+
+    private fun loadSim(seen: HashSet<String>) {
+        try {
+            contentResolver.query(Uri.parse("content://icc/adn"), null, null, null, null)?.use {
+                val n = it.getColumnIndex("name")
+                val t = it.getColumnIndex("number")
+                while (n >= 0 && t >= 0 && it.moveToNext()) {
+                    val number = it.getString(t) ?: continue
+                    if (seen.add(CallManager.key(number)))
+                        all.add(Contact((it.getString(n) ?: number) + " (SIM)", number))
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Lecture de la carte SIM impossible", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // ---------- Groupes ----------
+
+    private fun prefs() = getSharedPreferences("groupes", MODE_PRIVATE)
+
+    private fun saveGroup() {
+        if (selected.isEmpty()) return toast("Cochez d'abord des contacts")
+        val name = EditText(this).apply { hint = "Nom du groupe" }
+        AlertDialog.Builder(this).setTitle("Enregistrer le groupe").setView(name)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val key = name.text.toString().trim()
+                if (key.isEmpty()) return@setPositiveButton toast("Nom obligatoire")
+                val json = JSONArray()
+                selected.forEach { json.put(JSONArray().put(it.name).put(it.number)) }
+                prefs().edit().putString(key, json.toString()).apply()
+                toast("Groupe enregistré")
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    private fun showGroups() {
+        val keys = prefs().all.keys.sorted().toTypedArray()
+        if (keys.isEmpty()) return toast("Aucun groupe enregistré")
+        AlertDialog.Builder(this).setTitle("Mes groupes")
+            .setItems(keys) { _, i -> openGroup(keys[i]) }.show()
+    }
+
+    private fun openGroup(key: String) {
+        AlertDialog.Builder(this).setTitle(key)
+            .setPositiveButton("Sélectionner") { _, _ ->
+                val json = JSONArray(prefs().getString(key, "[]"))
+                selected.clear()
+                for (i in 0 until json.length()) {
+                    val c = json.getJSONArray(i)
+                    selected.add(Contact(c.getString(0), c.getString(1)))
+                }
+                search.setText("")
+                filter()
+                updateButton()
+            }
+            .setNegativeButton("Supprimer") { _, _ -> prefs().edit().remove(key).apply() }
+            .show()
+    }
+
+    // ---------- Messages ----------
+
+    private fun writeMessage() {
+        if (selected.isEmpty()) return toast("Cochez d'abord des contacts")
+        val text = EditText(this).apply { hint = "Message (emojis acceptés)"; minLines = 3 }
+        AlertDialog.Builder(this).setTitle("Message à ${selected.size} personne(s)").setView(text)
+            .setPositiveButton("Envoyer SMS") { _, _ -> sendSms(text.text.toString()) }
+            .setNeutralButton("Joindre une image") { _, _ ->
+                pendingText = text.text.toString()
+                startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 3)
+            }
+            .setNegativeButton("Annuler", null).show()
+    }
+
+    private fun sendSms(message: String) {
+        if (message.isBlank()) return toast("Message vide")
+        if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.SEND_SMS), 4)
+            return toast("Autorisez les SMS puis renvoyez le message")
+        }
+        val sms = if (Build.VERSION.SDK_INT >= 31) getSystemService(SmsManager::class.java)
+            else @Suppress("DEPRECATION") SmsManager.getDefault()
+        var failed = 0
+        selected.forEach {
+            try {
+                sms.sendMultipartTextMessage(it.number, null, sms.divideMessage(message), null, null)
+            } catch (e: Exception) { failed++ }
+        }
+        toast("SMS transmis à l'envoi : ${selected.size - failed}, échecs : $failed")
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val uri = data?.data
+        if (requestCode != 3 || resultCode != RESULT_OK || uri == null) return
+        val send = Intent(Intent.ACTION_SEND).setType("image/*")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_TEXT, pendingText)
+            .putExtra("sms_body", pendingText)
+            .putExtra("address", selected.joinToString(";") { it.number })
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, "Envoyer l'image avec"))
+    }
+
+    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_LONG).show()
+
+    private fun filter() {
+        val q = search.text.toString().trim()
+        shown.clear()
+        shown.addAll(all.filter {
+            it.name.contains(q, true) || it.number.replace(" ", "").contains(q)
+        })
+        adapter.notifyDataSetChanged()
+        list.clearChoices()
+        shown.forEachIndexed { i, c -> list.setItemChecked(i, c in selected) }
+    }
+
+    private fun updateButton() {
+        callButton.text = "Appeler le groupe (${selected.size})"
+        callButton.isEnabled = selected.isNotEmpty()
+    }
+
+    private fun launchGroup() {
+        if (!isDefaultDialer()) { askDefaultDialer(); return }
+        if (selected.size > 5) Toast.makeText(this,
+            "Plus de 5 personnes : l'opérateur risque de refuser la fusion",
+            Toast.LENGTH_LONG).show()
+        selected.forEach { CallManager.names[CallManager.key(it.number)] = it.name }
+        CallManager.startGroup(this, selected.map { it.number })
+    }
+}

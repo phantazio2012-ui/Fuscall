@@ -1,0 +1,8 @@
+<resources>
+    <style name="Bleu" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackground">#0D47A1</item>
+        <item name="android:statusBarColor">#08306B</item>
+        <item name="android:colorAccent">#FFCA28</item>
+    </style>
+</resources>
