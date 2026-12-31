@@ -3,11 +3,15 @@ package ci.cyrille.fuscall
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.telecom.Call
+import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.widget.Toast
+
+enum class Status { WAITING, CALLING, ONLINE, MISSED, LEFT }
 
 /** Enchaîne : appeler -> attendre la réponse -> fusionner -> appeler le suivant. */
 @SuppressLint("StaticFieldLeak")
@@ -25,13 +29,23 @@ object CallManager {
     private var mergeTries = 0
     private var joining: Call? = null
     val members = mutableSetOf<String>()
-    val missed = linkedSetOf<String>()
+    val roster = mutableListOf<String>()
+    private val statuses = mutableMapOf<String, Status>()
+    var sim: PhoneAccountHandle? = null
+
+    val missed get() = roster.filter { statusOf(it).let { s -> s == Status.MISSED || s == Status.LEFT } }
+    val busy get() = topCalls().isNotEmpty() || queue.isNotEmpty() || waitingForCall
+    val dialing get() = current != null
+    fun statusOf(n: String) = statuses[key(n)] ?: Status.WAITING
+    fun clearRoster() { roster.clear(); statuses.clear(); members.clear() }
 
     private fun number(c: Call) = c.details.handle?.schemeSpecificPart
 
     fun recallMissed() {
-        queue.addAll(missed)
-        missed.clear()
+        val again = missed
+        again.forEach { statuses[key(it)] = Status.WAITING }
+        members.addAll(again.map { key(it) })
+        queue.addAll(again)
         next()
     }
 
@@ -56,9 +70,11 @@ object CallManager {
         handler.removeCallbacksAndMessages(null)
         queue.clear()
         queue.addAll(numbers)
-        members.clear()
-        members.addAll(numbers.map { key(it) })
-        missed.clear()
+        clearRoster()
+        roster.addAll(numbers.distinctBy { key(it) })
+        members.addAll(roster.map { key(it) })
+        queue.clear()
+        queue.addAll(roster)
         joining = null
         current = null
         waitingForCall = false
@@ -85,14 +101,18 @@ object CallManager {
         mergeTries = 0
         val number = queue.removeFirst()
         waitingForCall = true
+        statuses[key(number)] = Status.CALLING
+        onChange?.invoke()
         try {
             ctx.getSystemService(TelecomManager::class.java)
-                .placeCall(Uri.fromParts("tel", number, null), null)
+                .placeCall(Uri.fromParts("tel", number, null), Bundle().apply {
+                    sim?.let { putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it) }
+                })
             // Sans réponse après 35 secondes : on passe au suivant.
             handler.postDelayed({
                 val c = current
                 if (c != null && number(c)?.let { key(it) } == key(number)) c.disconnect()
-                else if (waitingForCall) { waitingForCall = false; missed.add(number); next() }
+                else if (waitingForCall) { waitingForCall = false; statuses[key(number)] = Status.MISSED; next() }
             }, 35_000)
         } catch (e: SecurityException) {
             waitingForCall = false
@@ -101,6 +121,8 @@ object CallManager {
     }
 
     fun added(c: Call) {
+        // Appel étranger au dernier groupe terminé : on efface l'ancien tableau.
+        if (!busy && number(c)?.let { key(it) } !in roster.map { key(it) }) clearRoster()
         calls.add(c)
         c.registerCallback(callback)
         if (waitingForCall && state(c) != Call.STATE_RINGING &&
@@ -114,7 +136,6 @@ object CallManager {
             current == null && joining == null && !waitingForCall &&
             topCalls().any { it != c }) {
             joining = c
-            missed.removeAll { key(it) == key(n) }
             c.answer(0)
         }
         changed(c)
@@ -123,8 +144,8 @@ object CallManager {
     fun removed(c: Call) {
         c.unregisterCallback(callback)
         calls.remove(c)
-        if (c == current) ended(c)
-        if (c == joining) { joining = null; ended(null) }
+        if (c == current) ended()
+        if (c == joining) { joining = null; ended() }
         if (calls.isEmpty() && queue.isEmpty()) waitingForCall = false
         onChange?.invoke()
     }
@@ -136,6 +157,19 @@ object CallManager {
     }
 
     private fun changed(c: Call) {
+        val n = number(c)
+        // Double SIM : si Android attend encore le choix, on utilise la SIM choisie.
+        if (state(c) == Call.STATE_SELECT_PHONE_ACCOUNT) sim?.let { c.phoneAccountSelected(it, false) }
+        if (n != null && !c.details.hasProperty(Call.Details.PROPERTY_CONFERENCE) &&
+            roster.any { key(it) == key(n) }) {
+            when (state(c)) {
+                Call.STATE_DIALING, Call.STATE_CONNECTING -> statuses[key(n)] = Status.CALLING
+                Call.STATE_ACTIVE -> statuses[key(n)] = Status.ONLINE
+                Call.STATE_DISCONNECTED -> statuses[key(n)] =
+                    if (statuses[key(n)] == Status.ONLINE || statuses[key(n)] == Status.LEFT)
+                        Status.LEFT else Status.MISSED
+            }
+        }
         if (c == joining && state(c) == Call.STATE_ACTIVE) {
             joining = null
             later(800) { merge(); later(2500) }
@@ -145,15 +179,14 @@ object CallManager {
                 current = null
                 later(800) { merge(); later(2500) }
             }
-            Call.STATE_DISCONNECTED -> ended(c)
+            Call.STATE_DISCONNECTED -> ended()
         }
         onChange?.invoke()
     }
 
     /** Pas de réponse ou occupé : on reprend le groupe et on passe au suivant. */
-    private fun ended(c: Call?) {
+    private fun ended() {
         current = null
-        c?.let { number(it) }?.let { missed.add(it) }
         later(1000) {
             topCalls().firstOrNull { state(it) == Call.STATE_HOLDING }?.unhold()
             later(1500)
@@ -179,6 +212,7 @@ object CallManager {
         current = null
         joining = null
         members.clear()
+        roster.filter { statusOf(it) == Status.WAITING }.forEach { statuses[key(it)] = Status.MISSED }
         topCalls().forEach {
             if (state(it) == Call.STATE_RINGING) it.reject(false, null) else it.disconnect()
         }

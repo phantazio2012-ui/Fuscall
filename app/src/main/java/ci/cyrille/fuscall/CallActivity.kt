@@ -7,56 +7,87 @@ import android.os.Bundle
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.ScrollView
 
 class CallActivity : Activity() {
-    private lateinit var status: TextView
+    private lateinit var title: android.widget.TextView
+    private lateinit var subtitle: android.widget.TextView
+    private lateinit var people: LinearLayout
     private lateinit var answer: Button
+    private lateinit var speakerButton: Button
+    private lateinit var micButton: Button
+    private lateinit var skip: Button
+    private lateinit var recall: Button
+    private lateinit var merge: Button
+    private lateinit var end: Button
+    private lateinit var controls: LinearLayout
     private var speaker = false
     private var muted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val d = { v: Int -> Ui.dp(this, v) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0D47A1"))
+            setBackgroundColor(Ui.FOND)
+            setPadding(d(16), d(24), d(16), d(16))
+        }
+        title = Ui.texte(this, "", 24f).apply { gravity = Gravity.CENTER }
+        subtitle = Ui.texte(this, "", 16f, Ui.PALE).apply {
             gravity = Gravity.CENTER
-            setPadding(48, 48, 48, 48)
+            setPadding(0, d(4), 0, d(16))
         }
-        status = TextView(this).apply {
-            textSize = 22f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 64)
-        }
-        root.addView(status)
-        fun button(text: String, action: () -> Unit) = Button(this).apply {
-            this.text = text
-            setOnClickListener { action() }
-            root.addView(this)
-        }
-        answer = button("Répondre") {
+        people = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(title)
+        root.addView(subtitle)
+        root.addView(ScrollView(this).apply { addView(people) },
+            LinearLayout.LayoutParams(-1, 0, 1f))
+
+        answer = Ui.bouton(this, "📞  Répondre", Ui.VERT) {
             CallManager.topCalls().firstOrNull { CallManager.state(it) == Call.STATE_RINGING }
                 ?.answer(0)
             getSystemService(NotificationManager::class.java).cancel(1)
         }
-        button("Haut-parleur") {
+        speakerButton = Ui.bouton(this, "🔈  Haut-parleur") {
             speaker = !speaker
             @Suppress("DEPRECATION")
             CallManager.service?.setAudioRoute(
                 if (speaker) CallAudioState.ROUTE_SPEAKER
                 else CallAudioState.ROUTE_WIRED_OR_EARPIECE)
+            refresh()
         }
-        button("Micro coupé / activé") {
+        micButton = Ui.bouton(this, "🎤  Couper mon micro") {
             muted = !muted
             CallManager.service?.setMuted(muted)
+            refresh()
         }
-        button("Fusionner") { CallManager.merge() }
-        button("Passer ce correspondant") { CallManager.skip() }
-        button("Rappeler les absents") { CallManager.recallMissed() }
-        button("Raccrocher tout") { CallManager.hangUpAll() }
+        skip = Ui.bouton(this, "⏭  Passer au suivant") { CallManager.skip() }
+        merge = Ui.bouton(this, "🔗  Réunir les appels") { CallManager.merge() }
+        recall = Ui.bouton(this, "🔁  Rappeler les absents") { CallManager.recallMissed() }
+        end = Ui.bouton(this, "", Ui.ROUGE) {
+            if (CallManager.busy) CallManager.hangUpAll()
+            else { CallManager.clearRoster(); finish() }
+        }
+
+        fun row(vararg views: View) = LinearLayout(this).apply {
+            views.forEach {
+                addView(it, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    setMargins(d(4), d(4), d(4), d(4))
+                })
+            }
+        }
+        controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(row(speakerButton, micButton))
+            addView(row(skip, merge))
+        }
+        root.addView(row(answer))
+        root.addView(controls)
+        root.addView(row(recall))
+        root.addView(row(end))
         setContentView(root)
     }
 
@@ -71,21 +102,63 @@ class CallActivity : Activity() {
         super.onPause()
     }
 
+    private fun show(v: View, visible: Boolean) {
+        v.visibility = if (visible) View.VISIBLE else View.GONE
+        // La ligne entière disparaît quand son seul bouton est caché.
+        if (v == answer || v == recall) (v.parent as View).visibility = v.visibility
+    }
+
+    private fun card(name: String, status: String, color: Int) {
+        val box = LinearLayout(this).apply {
+            background = Ui.rond(this@CallActivity, Ui.CARTE)
+            gravity = Gravity.CENTER_VERTICAL
+            val p = Ui.dp(this@CallActivity, 14)
+            setPadding(p, p, p, p)
+        }
+        box.addView(Ui.texte(this, name, 17f), LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(Ui.texte(this, status, 14f, color))
+        people.addView(box, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = Ui.dp(this@CallActivity, 8)
+        })
+    }
+
     private fun refresh() {
         val top = CallManager.topCalls()
-        if (top.isEmpty() && CallManager.remaining == 0) { finish(); return }
-        answer.visibility = if (top.any { CallManager.state(it) == Call.STATE_RINGING })
-            Button.VISIBLE else Button.GONE
-        status.text = top.joinToString("\n") {
-            val s = when (CallManager.state(it)) {
-                Call.STATE_RINGING -> "appel entrant"
-                Call.STATE_DIALING, Call.STATE_CONNECTING -> "appel en cours…"
-                Call.STATE_ACTIVE -> "en ligne"
-                Call.STATE_HOLDING -> "en attente"
-                else -> "…"
+        val busy = CallManager.busy
+        val roster = CallManager.roster
+        if (!busy && roster.isEmpty()) { finish(); return }
+        people.removeAllViews()
+        if (roster.isEmpty()) {
+            top.forEach {
+                val ringing = CallManager.state(it) == Call.STATE_RINGING
+                card(CallManager.label(it), if (ringing) "Vous appelle" else "En ligne", Ui.JAUNE)
             }
-            "${CallManager.label(it)} : $s"
-        } + "\n\nRestant à appeler : ${CallManager.remaining}" +
-            "\nAbsents : ${CallManager.missed.joinToString { CallManager.names[CallManager.key(it)] ?: it }}"
+            title.text = "Appel"
+            subtitle.text = ""
+        } else {
+            roster.forEach {
+                val (label, color) = when (CallManager.statusOf(it)) {
+                    Status.WAITING -> "⏳ En attente" to Ui.PALE
+                    Status.CALLING -> "📞 Ça sonne…" to Ui.JAUNE
+                    Status.ONLINE -> "✅ En ligne" to Color.parseColor("#8CF2A6")
+                    Status.MISSED -> "❌ Pas de réponse" to Color.parseColor("#FFB4AB")
+                    Status.LEFT -> "👋 A raccroché" to Ui.PALE
+                }
+                card(CallManager.names[CallManager.key(it)] ?: it, label, color)
+            }
+            val online = roster.count { CallManager.statusOf(it) == Status.ONLINE }
+            title.text = if (busy) "Appel de groupe" else "Appel terminé"
+            subtitle.text = "$online en ligne sur ${roster.size}"
+        }
+        show(answer, top.any { CallManager.state(it) == Call.STATE_RINGING })
+        show(controls, busy)
+        skip.isEnabled = CallManager.dialing
+        skip.alpha = if (skip.isEnabled) 1f else 0.4f
+        merge.isEnabled = top.size >= 2
+        merge.alpha = if (merge.isEnabled) 1f else 0.4f
+        show(recall, CallManager.missed.isNotEmpty())
+        speakerButton.text = if (speaker) "🔊  Haut-parleur activé" else "🔈  Haut-parleur"
+        micButton.text = if (muted) "🔇  Réactiver mon micro" else "🎤  Couper mon micro"
+        end.text = if (busy) "📵  Raccrocher tout" else "Fermer"
     }
 }

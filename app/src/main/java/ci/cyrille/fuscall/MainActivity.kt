@@ -36,11 +36,16 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0D47A1"))
-            setPadding(24, 24, 24, 24)
+            setBackgroundColor(Ui.FOND)
+            setPadding(Ui.dp(this@MainActivity, 14), Ui.dp(this@MainActivity, 14),
+                Ui.dp(this@MainActivity, 14), Ui.dp(this@MainActivity, 14))
         }
+        root.addView(Ui.texte(this, "Fuscall", 28f, Ui.JAUNE))
+        root.addView(Ui.texte(this, "1. Cochez les personnes   2. Touchez « Appeler »", 14f, Ui.PALE))
         search = EditText(this).apply {
-            hint = "Rechercher un nom ou un numéro"
+            hint = "🔍  Rechercher un nom ou un numéro"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Ui.PALE)
             setSingleLine()
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -66,15 +71,16 @@ class MainActivity : Activity() {
                 updateButton()
             }
         }
-        callButton = Button(this).apply { setOnClickListener { launchGroup() } }
+        callButton = Ui.bouton(this, "", Ui.VERT) { launchGroup() }
         val row = LinearLayout(this)
-        fun action(text: String, run: () -> Unit) = row.addView(Button(this).apply {
-            this.text = text
-            setOnClickListener { run() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        action("Groupes") { showGroups() }
-        action("Enregistrer") { saveGroup() }
-        action("Message") { writeMessage() }
+        fun action(text: String, run: () -> Unit) = row.addView(Ui.bouton(this, text, Ui.BOUTON, run),
+            LinearLayout.LayoutParams(0, -1, 1f).apply {
+                setMargins(Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 6),
+                    Ui.dp(this@MainActivity, 3), Ui.dp(this@MainActivity, 6))
+            })
+        action("👥 Mes groupes") { showGroups() }
+        action("💾 Créer groupe") { saveGroup() }
+        action("✉️ Message") { writeMessage() }
         root.addView(row)
         root.addView(search)
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -251,8 +257,10 @@ class MainActivity : Activity() {
     }
 
     private fun updateButton() {
-        callButton.text = "Appeler le groupe (${selected.size})"
+        callButton.text = if (selected.isEmpty()) "Cochez des contacts"
+            else "📞  Appeler ${selected.size} personne(s)"
         callButton.isEnabled = selected.isNotEmpty()
+        callButton.alpha = if (selected.isEmpty()) 0.5f else 1f
     }
 
     private fun launchGroup() {
@@ -261,6 +269,33 @@ class MainActivity : Activity() {
             "Plus de 5 personnes : l'opérateur risque de refuser la fusion",
             Toast.LENGTH_LONG).show()
         selected.forEach { CallManager.names[CallManager.key(it.number)] = it.name }
-        CallManager.startGroup(this, selected.map { it.number })
+        // Un appel est déjà en cours : on revient à son écran au lieu d'en lancer un second.
+        if (CallManager.busy) {
+            startActivity(Intent(this, CallActivity::class.java))
+            return
+        }
+        chooseSim {
+            CallManager.startGroup(this, selected.map { it.number })
+            startActivity(Intent(this, CallActivity::class.java))
+        }
+    }
+
+    private fun chooseSim(then: () -> Unit) {
+        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) !=
+            PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), 5)
+            return toast("Autorisez l'accès au téléphone, puis touchez Appeler")
+        }
+        val telecom = getSystemService(TelecomManager::class.java)
+        val sims = telecom.callCapablePhoneAccounts
+        if (sims.size < 2) {
+            CallManager.sim = sims.firstOrNull()
+            return then()
+        }
+        val labels = sims.mapIndexed { i, s ->
+            "SIM ${i + 1} : ${telecom.getPhoneAccount(s)?.label ?: ""}"
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Appeler avec quelle SIM ?")
+            .setItems(labels) { _, i -> CallManager.sim = sims[i]; then() }.show()
     }
 }
