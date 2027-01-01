@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import android.provider.CallLog.Calls
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -23,7 +22,7 @@ class HistoryActivity : Activity() {
         val pad = Ui.dp(this, 14)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Ui.FOND)
+            background = Ui.fond()
             setPadding(pad, pad, pad, pad)
         }
         root.addView(Ui.texte(this, "Historique des appels", 22f, Ui.BLEU)
@@ -48,6 +47,8 @@ class HistoryActivity : Activity() {
     private fun load(view: ListView) {
         val lines = mutableListOf<String>()
         val numbers = mutableListOf<String>()
+        val names = mutableListOf<String>()
+        val missed = mutableListOf<Boolean>()
         contentResolver.query(Calls.CONTENT_URI,
             arrayOf(Calls.NUMBER, Calls.CACHED_NAME, Calls.TYPE, Calls.DATE, Calls.DURATION),
             null, null, Calls.DATE + " DESC")?.use {
@@ -64,17 +65,17 @@ class HistoryActivity : Activity() {
                 }
                 val date = DateFormat.format("dd/MM HH:mm", it.getLong(3))
                 val duration = DateUtils.formatElapsedTime(it.getLong(4))
-                lines.add("$name\n$type · $date · $duration")
+                names.add(name)
+                missed.add(type == "Manqué")
+                lines.add("$type · $date · $duration")
                 numbers.add(number)
             }
         }
-        view.adapter = object : ArrayAdapter<String>(this,
-            android.R.layout.simple_list_item_1, lines) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent) as TextView
-                Ui.avecIcone(v, R.drawable.ic_call, Ui.BLEU)
-                return v
-            }
+        view.divider = null
+        view.adapter = object : ArrayAdapter<String>(this, 0, lines) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                Ui.ligne(context, names[position], lines[position],
+                    if (missed[position]) "Manqué" else "", Ui.ROUGE)
         }
         view.setOnItemClickListener { _, _, i, _ ->
             setResult(RESULT_OK, Intent().putExtra("numero", numbers[i]))

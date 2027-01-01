@@ -5,7 +5,13 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
+import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -77,6 +83,50 @@ object Ui {
             setCompoundDrawables(null, icone(c, res, sur(BLEU), 18), null, null)
         }
 
+    /** Dégradé discret derrière chaque écran. */
+    fun fond() = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
+        melange(FOND, BLEU, 0.16f), FOND, FOND))
+
+    fun melange(a: Int, b: Int, part: Float) = Color.rgb(
+        (Color.red(a) * (1 - part) + Color.red(b) * part).toInt(),
+        (Color.green(a) * (1 - part) + Color.green(b) * part).toInt(),
+        (Color.blue(a) * (1 - part) + Color.blue(b) * part).toInt())
+
+    /** Effet visuel quand on touche un élément. */
+    fun onde(fond: GradientDrawable, color: Int) = RippleDrawable(
+        ColorStateList.valueOf(melange(color, Color.GRAY, 0.6f)), fond, null)
+
+    /** Ligne en carte : initiales, titre, détail et repère à droite. */
+    fun ligne(c: Context, nom: String, detail: String, repere: String, couleur: Int,
+              choisi: Boolean = false): View {
+        val p = dp(c, 12)
+        val carte = LinearLayout(c).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(p, p, p, p)
+            background = rond(c, if (choisi) melange(CARTE, BLEU, 0.22f) else CARTE).apply {
+                if (choisi) setStroke(dp(c, 2), BLEU)
+            }
+        }
+        carte.addView(avatar(c, nom, 44))
+        val textes = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(p, 0, p, 0)
+        }
+        textes.addView(texte(c, nom, 16f).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        textes.addView(texte(c, detail, 13f, GRIS).apply { maxLines = 2 })
+        carte.addView(textes, LinearLayout.LayoutParams(0, -2, 1f))
+        carte.addView(texte(c, repere, if (repere.length <= 1) 22f else 12f, couleur))
+        // Marge autour de la carte, à l'intérieur de la liste.
+        return FrameLayout(c).apply {
+            setPadding(0, dp(c, 4), 0, dp(c, 4))
+            addView(carte)
+        }
+    }
+
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
 
     fun rond(c: Context, color: Int) = GradientDrawable().apply {
@@ -95,7 +145,7 @@ object Ui {
         isAllCaps = false
         textSize = 15f
         setTextColor(sur(color))
-        background = rond(c, color)
+        background = onde(rond(c, color), color)
         stateListAnimator = null
         minHeight = dp(c, 56)
         setPadding(dp(c, 6), dp(c, 8), dp(c, 6), dp(c, 8))
@@ -113,7 +163,7 @@ object Ui {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(ImageButton(c).apply {
-                background = cercle(color)
+                background = onde(cercle(color), color)
                 setImageDrawable(icone(c, res, sur(color), 26))
                 contentDescription = legende
                 setOnClickListener { action() }

@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var adapter: ArrayAdapter<Contact>
     private var pendingText = ""
     private var typed = ""
+    private val tabs = mutableListOf<Button>()
     private lateinit var number: TextView
     private lateinit var nameHint: TextView
     private lateinit var contactsPage: LinearLayout
@@ -46,7 +47,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Ui.FOND)
+            background = Ui.fond()
             setPadding(Ui.dp(this@MainActivity, 14), Ui.dp(this@MainActivity, 14),
                 Ui.dp(this@MainActivity, 14), Ui.dp(this@MainActivity, 14))
         }
@@ -66,28 +67,30 @@ class MainActivity : Activity() {
             setTextColor(Ui.ENCRE)
             setHintTextColor(Ui.GRIS)
             setSingleLine()
+            background = Ui.rond(this@MainActivity, Ui.CARTE)
+            val h = Ui.dp(this@MainActivity, 16)
+            setPadding(h, Ui.dp(this@MainActivity, 14), h, Ui.dp(this@MainActivity, 14))
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun afterTextChanged(s: Editable?) = filter()
             })
         }
-        adapter = object : ArrayAdapter<Contact>(this,
-            android.R.layout.simple_list_item_multiple_choice, shown) {
+        adapter = object : ArrayAdapter<Contact>(this, 0, shown) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent) as CheckedTextView
                 val c = shown[position]
-                v.text = "${c.name}\n${c.number}"
-                v.setTextColor(Ui.ENCRE)
-                Ui.avecIcone(v, R.drawable.ic_person, Ui.BLEU)
-                return v
+                val on = c in selected
+                return Ui.ligne(context, c.name, c.number, if (on) "✓" else "○",
+                    if (on) Ui.BLEU else Ui.GRIS, on)
             }
         }
         list = ListView(this).apply {
-            choiceMode = ListView.CHOICE_MODE_MULTIPLE
             adapter = this@MainActivity.adapter
+            divider = null
             setOnItemClickListener { _, _, i, _ ->
-                if (isItemChecked(i)) selected.add(shown[i]) else selected.remove(shown[i])
+                val c = shown[i]
+                if (!selected.remove(c)) selected.add(c)
+                this@MainActivity.adapter.notifyDataSetChanged()
                 updateButton()
             }
             setOnItemLongClickListener { _, _, i, _ -> editContact(shown[i]); true }
@@ -185,128 +188,39 @@ class MainActivity : Activity() {
     private fun showPage(keypad: Boolean) {
         keypadPage.visibility = if (keypad) View.VISIBLE else View.GONE
         contactsPage.visibility = if (keypad) View.GONE else View.VISIBLE
+        highlight(if (keypad) 2 else 0)
+    }
+
+    /** Onglet actif en couleur, les autres en gris. */
+    private fun highlight(active: Int) {
+        tabs.forEachIndexed { i, b ->
+            val color = if (i == active) Ui.BLEU else Ui.GRIS
+            b.setTextColor(color)
+            b.compoundDrawables[1]?.setTint(color)
+        }
     }
 
     private fun buildNav() = LinearLayout(this).apply {
-        fun item(text: String, icon: Int, run: () -> Unit) = addView(
-            Ui.menu(this@MainActivity, text, icon, run).apply {
-                background = Ui.rond(this@MainActivity, Ui.CARTE)
-            },
-            LinearLayout.LayoutParams(0, -2, 1f).apply {
-                setMargins(Ui.dp(this@MainActivity, 2), Ui.dp(this@MainActivity, 6),
-                    Ui.dp(this@MainActivity, 2), 0)
-            })
+        val c = this@MainActivity
+        tabs.clear()
+        background = Ui.rond(c, Ui.CARTE)
+        fun item(text: String, icon: Int, run: () -> Unit) {
+            val b = Ui.menu(c, text, icon, run).apply {
+                background = Ui.onde(Ui.rond(c, Ui.CARTE), Ui.CARTE)
+                compoundDrawablePadding = Ui.dp(c, 2)
+            }
+            tabs.add(b)
+            addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+        }
         item("Contacts", R.drawable.ic_person) { showPage(false) }
         item("Appels", R.drawable.ic_history) {
-            startActivityForResult(Intent(this@MainActivity, HistoryActivity::class.java), 6)
+            startActivityForResult(Intent(c, HistoryActivity::class.java), 6)
         }
         item("Clavier", R.drawable.ic_keypad) { showPage(true) }
         item("Messages", R.drawable.ic_message) {
-            startActivityForResult(Intent(this@MainActivity, MessagesActivity::class.java), 7)
+            startActivityForResult(Intent(c, MessagesActivity::class.java), 7)
         }
-    }
-
-    private fun chooseTheme() {
-        val names = Ui.MODELES.map { it.nom }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Choisir un modèle")
-            .setSingleChoiceItems(names, Ui.choisi(this)) { dialog, i ->
-                Ui.choisir(this, i)
-                dialog.dismiss()
-                recreate()
-            }.show()
-    }
-
-    // ---------- Modifier un contact ----------
-
-    private fun editContact(c: Contact) {
-        if (checkSelfPermission(Manifest.permission.WRITE_CONTACTS) !=
-            PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.WRITE_CONTACTS), 8)
-            return toast("Autorisez la modification, puis refaites un appui long")
-        }
-        val sim = c.name.endsWith(" (SIM)")
-        val oldName = c.name.removeSuffix(" (SIM)")
-        val name = EditText(this).apply { setText(oldName); hint = "Nom" }
-        val phone = EditText(this).apply {
-            setText(c.number)
-            hint = "Numéro"
-            inputType = InputType.TYPE_CLASS_PHONE
-        }
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(Ui.dp(this@MainActivity, 20), 0, Ui.dp(this@MainActivity, 20), 0)
-            addView(name)
-            addView(phone)
-        }
-        AlertDialog.Builder(this).setTitle("Modifier le contact").setView(form)
-            .setPositiveButton("Enregistrer") { _, _ ->
-                val newName = name.text.toString().trim()
-                val newNumber = phone.text.toString().trim()
-                if (newName.isEmpty() || newNumber.isEmpty())
-                    return@setPositiveButton toast("Nom et numéro obligatoires")
-                val ok = try {
-                    if (sim) updateSim(oldName, c.number, newName, newNumber)
-                    else updatePhone(c, newName, newNumber)
-                } catch (e: Exception) { false }
-                if (!ok) return@setPositiveButton toast(
-                    "Modification refusée par le téléphone. Utilisez l'application Contacts.")
-                updateGroups(c.number, newName, newNumber)
-                selected.remove(c)
-                Names.clear()
-                CallManager.names.remove(CallManager.key(c.number))
-                loadContacts()
-                updateButton()
-                toast("Contact modifié")
-            }
-            .setNegativeButton("Annuler", null).show()
-    }
-
-    private fun updatePhone(c: Contact, name: String, number: String): Boolean {
-        var dataId: String? = null
-        var rawId: String? = null
-        contentResolver.query(Phone.CONTENT_URI,
-            arrayOf(Phone._ID, Phone.RAW_CONTACT_ID),
-            Phone.NUMBER + " = ? AND " + Phone.DISPLAY_NAME + " = ?",
-            arrayOf(c.number, c.name), null)?.use {
-            if (it.moveToFirst()) { dataId = it.getString(0); rawId = it.getString(1) }
-        }
-        val id = dataId ?: return false
-        val changed = contentResolver.update(Data.CONTENT_URI,
-            ContentValues().apply { put(Phone.NUMBER, number) },
-            Data._ID + " = ?", arrayOf(id))
-        if (name == c.name) return changed > 0
-        val values = ContentValues().apply {
-            put(StructuredName.DISPLAY_NAME, name)
-            putNull(StructuredName.GIVEN_NAME)
-            putNull(StructuredName.FAMILY_NAME)
-            putNull(StructuredName.MIDDLE_NAME)
-            putNull(StructuredName.PREFIX)
-            putNull(StructuredName.SUFFIX)
-        }
-        val renamed = contentResolver.update(Data.CONTENT_URI, values,
-            Data.RAW_CONTACT_ID + " = ? AND " + Data.MIMETYPE + " = ?",
-            arrayOf(rawId, StructuredName.CONTENT_ITEM_TYPE))
-        return changed > 0 && renamed > 0
-    }
-
-    private fun updateSim(oldName: String, oldNumber: String, name: String, number: String) =
-        contentResolver.update(Uri.parse("content://icc/adn"), ContentValues().apply {
-            put("tag", oldName)
-            put("number", oldNumber)
-            put("newTag", name)
-            put("newNumber", number)
-        }, null, null) > 0
-
-    private fun updateGroups(oldNumber: String, name: String, number: String) {
-        prefs().all.forEach { (group, value) ->
-            val json = JSONArray(value as String)
-            for (i in 0 until json.length()) {
-                val m = json.getJSONArray(i)
-                if (CallManager.key(m.getString(1)) == CallManager.key(oldNumber))
-                    m.put(0, name).put(1, number)
-            }
-            prefs().edit().putString(group, json.toString()).apply()
-        }
+        highlight(0)
     }
 
     private fun isDefaultDialer() =
@@ -526,8 +440,6 @@ class MainActivity : Activity() {
             it.name.contains(q, true) || it.number.replace(" ", "").contains(q)
         })
         adapter.notifyDataSetChanged()
-        list.clearChoices()
-        shown.forEachIndexed { i, c -> list.setItemChecked(i, c in selected) }
     }
 
     private fun updateButton() {

@@ -12,7 +12,6 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.TextView
 import android.widget.Toast
 
 /** Historique des SMS reçus et envoyés ; toucher une ligne permet de lire et répondre. */
@@ -25,7 +24,7 @@ class MessagesActivity : Activity() {
         val pad = Ui.dp(this, 14)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Ui.FOND)
+            background = Ui.fond()
             setPadding(pad, pad, pad, pad)
         }
         root.addView(Ui.texte(this, "Historique des messages", 22f, Ui.BLEU)
@@ -48,6 +47,7 @@ class MessagesActivity : Activity() {
     private fun load() {
         val lines = mutableListOf<String>()
         val numbers = mutableListOf<String>()
+        val names = mutableListOf<String>()
         val bodies = mutableListOf<String>()
         contentResolver.query(Sms.CONTENT_URI,
             arrayOf(Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.TYPE),
@@ -66,18 +66,16 @@ class MessagesActivity : Activity() {
                 val preview = body.replace('\n', ' ').let { t ->
                     if (t.length > 60) t.take(60) + "…" else t
                 }
-                lines.add("$name\n$type · $date\n$preview")
+                names.add(name)
+                lines.add("$type · $date\n$preview")
                 numbers.add(number)
                 bodies.add(body)
             }
         }
-        list.adapter = object : ArrayAdapter<String>(this,
-            android.R.layout.simple_list_item_1, lines) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent) as TextView
-                Ui.avecIcone(v, R.drawable.ic_message, Ui.BLEU)
-                return v
-            }
+        list.divider = null
+        list.adapter = object : ArrayAdapter<String>(this, 0, lines) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                Ui.ligne(context, names[position], lines[position], "", Ui.GRIS)
         }
         list.setOnItemClickListener { _, _, i, _ ->
             setResult(RESULT_OK, Intent().putExtra("numero", numbers[i]).putExtra("texte", bodies[i]))

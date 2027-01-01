@@ -37,7 +37,7 @@ class CallActivity : Activity() {
         val p = Ui.dp(this, 16)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Ui.FOND)
+            background = Ui.fond()
             setPadding(p, p * 2, p, p)
         }
         header = LinearLayout(this).apply {
