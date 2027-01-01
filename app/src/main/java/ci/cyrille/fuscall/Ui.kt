@@ -8,6 +8,8 @@ import android.view.Gravity
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.RippleDrawable
+import android.net.Uri
+import android.widget.ImageView
 import android.text.TextUtils
 import android.view.View
 import android.widget.Button
@@ -98,7 +100,7 @@ object Ui {
 
     /** Ligne en carte : initiales, titre, détail et repère à droite. */
     fun ligne(c: Context, nom: String, detail: String, repere: String, couleur: Int,
-              choisi: Boolean = false): View {
+              choisi: Boolean = false, photo: Uri? = null): View {
         val p = dp(c, 12)
         val carte = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -107,7 +109,7 @@ object Ui {
                 if (choisi) setStroke(dp(c, 2), BLEU)
             }
         }
-        carte.addView(avatar(c, nom, 44))
+        carte.addView(avatar(c, nom, 44, photo))
         val textes = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(p, 0, p, 0)
@@ -180,12 +182,22 @@ object Ui {
         return letters.ifEmpty { "#" }
     }
 
-    fun avatar(c: Context, name: String, taille: Int) =
-        texte(c, initiales(name), taille / 2.8f).apply {
+    /** Photo ronde du contact, ou ses initiales s'il n'en a pas. */
+    fun avatar(c: Context, name: String, taille: Int, photo: Uri? = null): View {
+        val size = LinearLayout.LayoutParams(dp(c, taille), dp(c, taille))
+        if (photo != null) return ImageView(c).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = cercle(BOUTON)
+            clipToOutline = true
+            setImageURI(photo)
+            layoutParams = size
+        }
+        return texte(c, initiales(name), taille / 2.8f).apply {
             gravity = Gravity.CENTER
             background = cercle(BOUTON).apply { setStroke(dp(c, 3), BLEU) }
-            layoutParams = LinearLayout.LayoutParams(dp(c, taille), dp(c, taille))
+            layoutParams = size
         }
+    }
 
     /** Clavier 3 x 4 ; un appui long sur 0 écrit « + ». */
     fun clavier(c: Context, touche: (Char) -> Unit) = LinearLayout(c).apply {

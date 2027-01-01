@@ -10,6 +10,12 @@ object Names {
 
     fun clear() = cache.clear()
 
+    fun photo(c: Context, number: String): Uri? = try {
+        val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        c.contentResolver.query(uri, arrayOf(PhoneLookup.PHOTO_URI), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0)?.let(Uri::parse) else null }
+    } catch (e: Exception) { null }
+
     fun find(c: Context, number: String): String? {
         val key = CallManager.key(number)
         cache[key]?.let { return it }

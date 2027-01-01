@@ -2,6 +2,7 @@ package ci.cyrille.fuscall
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -27,7 +28,7 @@ class MessagesActivity : Activity() {
             background = Ui.fond()
             setPadding(pad, pad, pad, pad)
         }
-        root.addView(Ui.texte(this, "Historique des messages", 22f, Ui.BLEU)
+        root.addView(Ui.texte(this, "Messages · appui long : retirer", 18f, Ui.BLEU)
             .apply { Ui.avecIcone(this, R.drawable.ic_message) })
         list = ListView(this)
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -48,12 +49,16 @@ class MessagesActivity : Activity() {
         val lines = mutableListOf<String>()
         val numbers = mutableListOf<String>()
         val names = mutableListOf<String>()
+        val ids = mutableListOf<String>()
+        val hidden = getSharedPreferences("masques", MODE_PRIVATE)
         val bodies = mutableListOf<String>()
         contentResolver.query(Sms.CONTENT_URI,
-            arrayOf(Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.TYPE),
+            arrayOf(Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.TYPE, Sms._ID),
             null, null, Sms.DATE + " DESC")?.use {
             while (it.moveToNext() && lines.size < 200) {
                 val number = it.getString(0) ?: continue
+                val id = it.getString(4)
+                if (hidden.contains(id)) continue
                 val body = it.getString(1) ?: ""
                 val type = when (it.getInt(3)) {
                     Sms.MESSAGE_TYPE_INBOX -> "Reçu"
@@ -67,6 +72,7 @@ class MessagesActivity : Activity() {
                     if (t.length > 60) t.take(60) + "…" else t
                 }
                 names.add(name)
+                ids.add(id)
                 lines.add("$type · $date\n$preview")
                 numbers.add(number)
                 bodies.add(body)
@@ -76,6 +82,17 @@ class MessagesActivity : Activity() {
         list.adapter = object : ArrayAdapter<String>(this, 0, lines) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
                 Ui.ligne(context, names[position], lines[position], "", Ui.GRIS)
+        }
+        list.setOnItemLongClickListener { _, _, i, _ ->
+            AlertDialog.Builder(this).setTitle("Retirer ce message ?")
+                .setMessage("Il disparaîtra de Fuscall. Pour l'effacer du téléphone, " +
+                    "utilisez votre application de messagerie.")
+                .setPositiveButton("Retirer") { _, _ ->
+                    hidden.edit().putBoolean(ids[i], true).apply()
+                    load()
+                }
+                .setNegativeButton("Annuler", null).show()
+            true
         }
         list.setOnItemClickListener { _, _, i, _ ->
             setResult(RESULT_OK, Intent().putExtra("numero", numbers[i]).putExtra("texte", bodies[i]))

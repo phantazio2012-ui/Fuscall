@@ -81,14 +81,14 @@ class CallActivity : Activity() {
         else timer.text = if (CallManager.busy) "Appel en cours…" else "Appel terminé"
     }
 
-    private fun card(name: String, status: String, color: Int) {
+    private fun card(name: String, status: String, color: Int, number: String? = null) {
         val pad = Ui.dp(this, 10)
         val box = LinearLayout(this).apply {
             background = Ui.rond(this@CallActivity, Ui.CARTE)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(pad, pad, pad, pad)
         }
-        box.addView(Ui.avatar(this, name, 40))
+        box.addView(Ui.avatar(this, name, 40, number?.let { Names.photo(this, it) }))
         box.addView(Ui.texte(this, name, 16f).apply { setPadding(pad, 0, pad, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
         box.addView(Ui.texte(this, status, 13f, color))
@@ -122,7 +122,11 @@ class CallActivity : Activity() {
             roster.size > 1 -> "Appel de groupe"
             else -> top.firstOrNull()?.let { CallManager.label(it) } ?: "Appel"
         }
-        header.addView(Ui.avatar(this, title, if (roster.size > 1 && ringing == null) 72 else 120))
+        val shownNumber = ringing?.details?.handle?.schemeSpecificPart ?: single
+            ?: if (roster.size > 1) null
+            else top.firstOrNull()?.details?.handle?.schemeSpecificPart
+        header.addView(Ui.avatar(this, title, if (roster.size > 1 && ringing == null) 72 else 120,
+            shownNumber?.let { Names.photo(this, it) }))
         header.addView(Ui.texte(this, title, 26f).apply {
             gravity = Gravity.CENTER
             setPadding(0, Ui.dp(this@CallActivity, 12), 0, 0)
@@ -141,7 +145,7 @@ class CallActivity : Activity() {
                     Status.MISSED -> "Pas de réponse" to Ui.ROUGE
                     Status.LEFT -> "A raccroché" to Ui.GRIS
                 }
-                card(CallManager.names[CallManager.key(it)] ?: it, label, color)
+                card(CallManager.names[CallManager.key(it)] ?: it, label, color, it)
             }
         }
         updateTimer()
